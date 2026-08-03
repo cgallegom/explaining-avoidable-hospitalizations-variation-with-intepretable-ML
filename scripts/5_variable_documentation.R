@@ -1,24 +1,18 @@
+# 5_variable_documentation.R - variable and domain documentation tables.
+# Summarises how each conceptual domain is represented in the full feature set and
+# in the selected set, against its share of SHAP importance.
+# Inputs:  variable_analysis.xlsx, data/1_artefactos_feat_selection_*.rds,
+#          results/shap_mean_abs_values_with_variable_groups.xlsx
+# Outputs: results/variable_group_distribution.xlsx,
+#          results/feature_importance_description.xlsx
+
 library(tidyverse)
 library(readxl)
-variable_analysis <- read_excel("variable_analysis.xlsx") %>% 
+variable_analysis <- read_excel("variable_analysis.xlsx") %>%
   distinct(cleaned_name, .keep_all = TRUE)
 
-# input_0_0_data <- readRDS("data/input_0_0_data.RDS")
-# 
-# vars <- colnames(input_0_0_data)
-# 
-# variables_orphans <- variable_analysis %>%
-#   filter(!cleaned_name %in% vars)
-# 
-# variable_analysis <- variable_analysis %>%
-#   filter(cleaned_name %in% vars)
-# 
-# variable_analysis <- as.data.frame(vars) %>% 
-#   left_join(variable_analysis, by = c("vars" = "cleaned_name"))
-# 
-# #writexl::write_xlsx(variable_analysis, "variable_analysis.xlsx")
-# 
-# sapply(variable_analysis[c(3,8,10)], table)
+dir.create("results",         showWarnings = FALSE, recursive = TRUE)
+dir.create("outputs/figures", showWarnings = FALSE, recursive = TRUE)
 
 ################################################################################
 ################################################################################
@@ -32,25 +26,24 @@ variable_analysis <- variable_analysis %>%
   mutate(variable_group = case_when(
     variable_group %in% c("Accessibility indicators", "Longitudinality indicators") ~  "Quality indicators",
     variable_group %in% c("Referrals") ~  "Service utilization",
-#    variable_group %in% c("Socioeconomic", "Population (assigned and attended)")~ "Population and socioeconomic (assigned and attended)",
     TRUE ~ variable_group
   ))
 
 table(variable_analysis$variable_group)
 
-# Table in percentage
+# Table en porcentaje
 variable_analysis2 <- variable_analysis %>%
   group_by(variable_group) %>%
   summarise(n = n()) %>%
   mutate(pct = n/sum(n)*100)
 
-artefactos_feat_selection_621Vars <- readRDS("data/1_artefactos_feat_selection_623Vars07-11-2025.rds")
-vars <- artefactos_feat_selection_621Vars$sel_all
+artefactos_feat_selection <- readRDS("data/1_artefactos_feat_selection_623Vars07-11-2025.rds")
+vars <- artefactos_feat_selection$sel_all
 
 selected_features <- variable_analysis %>%
   filter(cleaned_name %in% vars)
 
-# Table in percentage
+# Table en porcentaje
 selected_features2 <- selected_features %>%
   group_by(variable_group) %>%
   summarise(n = n()) %>%
@@ -59,12 +52,12 @@ selected_features2 <- selected_features %>%
 varimp <- read_excel("results/shap_mean_abs_values_with_variable_groups.xlsx")
 
 
-# Table of importance weight from VarImp
+# Table del peso de importance de VarImp
 varimp <- selected_features %>% select(-variable_group, -english_description) %>% 
   full_join(varimp, by = c("cleaned_name" = "variable")) %>%
   arrange(desc(mean_abs_shap))
 
-# Now group by variable_group and see the % weight of each one
+# Ahora agrupamos por variable_group y vemos el % de peso de cada uno
 varimp2 <- varimp %>% group_by(variable_group) %>%
   summarise(total_mean_abs_shap = sum(mean_abs_shap, na.rm = TRUE)) %>%
   mutate(pct = total_mean_abs_shap/sum(total_mean_abs_shap)*100) %>%
@@ -75,7 +68,7 @@ varimp2 <- varimp2 %>%
   mutate(variable_group = case_when(variable_group == "y_lag1" ~ "Y[t-1]", 
          TRUE ~ variable_group))
 
-# Join all objects ending in 2
+# Unimos todos los objetos acabados en 2
 final_table <- variable_analysis2 %>%
   left_join(selected_features2 %>% select(variable_group, pct_selected = pct), by = "variable_group") %>%
   left_join(varimp2 %>% select(variable_group, pct_mean_abs_shap = pct), by = "variable_group") %>%
@@ -86,7 +79,7 @@ final_table <- final_table %>%
   mutate(variable_group = case_when(variable_group == "Population and socioeconomic characteristics" ~ "Population and socioeconomic", 
                                     TRUE ~ variable_group))
 
-# Combine the three dataframes into one
+# Combinar los tres dataframes en uno solo
 combined_data <- bind_rows(
   variable_analysis2 %>% 
     select(variable_group, pct) %>% 
@@ -99,14 +92,13 @@ combined_data <- bind_rows(
     mutate(origin = "Variable mean_abs_shap")
 ) %>%
   mutate(variable_group = case_when(
-    #is.na(variable_group) ~ "Y[t-1]",
     variable_group == "y_lag1" ~ "Y[t-1]",
     variable_group == "Population and socioeconomic characteristics" ~ "Population and socioeconomic",
     TRUE ~ variable_group
   ))
 
 
-# Order variable_group by % variable importance
+# Ordenar variable_group por el % de variable importance
 order_groups <- varimp2 %>% 
   arrange(desc(pct)) %>% 
   pull(variable_group)
@@ -120,13 +112,6 @@ combined_data <- combined_data %>%
   mutate(variable_group = factor(variable_group, levels = order_groups))
 
 
-
-# Create grouped bar chart
-# Create custom labels for x-axis
-x_labels <- setNames(
-  ifelse(order_groups == "Y[t-1]", expression(Y[t-1]), order_groups),
-  order_groups
-)
 
 combined_data <- combined_data %>%
   mutate(origin = case_when(
@@ -178,8 +163,6 @@ writexl::write_xlsx(combined_data, "results/variable_group_distribution.xlsx")
 ######### TABLE FEATURE IMPORTANCE ##############
 
 varimp <- varimp %>%
-  # mutate(mean_abs_shap_percentage = mean_abs_shap / sum(mean_abs_shap) * 100) %>%
-  # mutate(cumulative_percentage = round(cumsum(mean_abs_shap_percentage), 2)) %>%
   select(cleaned_name, descripcio_indicador, variable_group, perc, cumulative_perc)
 
 writexl::write_xlsx(varimp, "results/feature_importance_description.xlsx")

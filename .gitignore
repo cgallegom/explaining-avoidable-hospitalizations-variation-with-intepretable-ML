@@ -1,0 +1,29 @@
+# Microdata and every derived artefact. The PADRIS extract and anything computed
+# from it must never enter this repository.
+data/
+results/
+outputs/
+revision/
+
+# R session and IDE files
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+*.Rproj
+.Renviron
+
+# renv library (renv.lock, if present, is tracked)
+renv/library/
+renv/local/
+renv/staging/
+
+# Local editor/assistant configuration
+.claude/
+.vscode/
+
+# Office and OS scratch files
+~$*
+.DS_Store
+Thumbs.db
+desktop.ini

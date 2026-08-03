@@ -1,20 +1,33 @@
+# 3_shap_analysis.R - SHAP values, domain shares and figures.
+# Extracts SHAP values from the XGBoost fit on the 2023 test year, aggregates them
+# by conceptual domain using the mapping in revision/domain_map.R, and produces the
+# beeswarm, dependence and domain-share figures.
+# Inputs:  results/2_results_leaderboard_*.RData,
+#          data/1_workspace_feat_selection_*.RData, variable_analysis.xlsx,
+#          results/variable_group_distribution.xlsx (producido por 5_variable_documentation.R)
+# Outputs: results/shap_mean_abs_values_with_variable_groups.xlsx,
+#          outputs/figures/shap_*.png
+#
+# Orden de ejecución: este script y 5_variable_documentation.R se alimentan
+# mutuamente. La secuencia usada es: bloques 0-2 de este script (que producen
+# shap_mean_abs_values_with_variable_groups.xlsx) -> 5_variable_documentation.R
+# (que produce variable_group_distribution.xlsx) -> resto de este script.
+
 library(tidyverse)
 library(workflows)
 library(recipes)
-library(shapviz)
-library(workflows)
 library(parsnip)
-library(recipes)
-library(dplyr)
 library(xgboost)
 library(shapviz)
-library(scales)   # <<-- añadido para formateo de ejes numéricos
+library(scales)   # formateo de ejes numéricos
+library(patchwork)
+
 load("results/2_results_leaderboard_reduced_dataset_09-11-2025.RData")
 
 set.seed(2025)
 
 # ---- 0) Señal autoregresiva (lag_1) ANTES del split ----
-# [CAMBIO] Creamos y_lag1 por entidad; así el primer año del test tiene el lag del último año del train
+# Creamos y_lag1 por entidad; así el primer año del test tiene el lag del último año del train
 load("data/1_workspace_feat_selection_623Vars07-11-2025.RData")
 
 data <- data %>%
@@ -45,7 +58,7 @@ test_df  <- test_df  %>%
 
 wf   <- out_xgb_default$final_fit
 rx   <- workflows::extract_recipe(wf)
-fitp <- workflows::pull_workflow_fit(wf)
+fitp <- workflows::extract_fit_parsnip(wf)
 bst  <- parsnip::extract_fit_engine(fitp)
 mold <- workflows::extract_mold(wf)
 pred <- colnames(mold$predictors)
@@ -81,7 +94,6 @@ variable_analysis <- variable_analysis %>%
   mutate(variable_group = case_when(
     variable_group %in% c("Accessibility indicators", "Longitudinality indicators") ~  "Quality indicators",
     variable_group %in% c("Referrals") ~  "Service utilization",
-    #    variable_group %in% c("Socioeconomic", "Population (assigned and attended)")~ "Population and socioeconomic (assigned and attended)",
     TRUE ~ variable_group
   ))
 
@@ -89,9 +101,7 @@ variable_analysis <- variable_analysis %>%
 mean_shap <- mean_shap %>%
   left_join(variable_analysis %>% select(cleaned_name, variable_group, english_description), by = c("variable" = "cleaned_name"))
 
-# Comprovar NAs perquè les variables categòriques es divideixen
-# viewxl::view_in_xl(mean_shap %>% filter(is.na(variable_group)))
-
+# Les columnes dummy de les variables categòriques no casen amb cleaned_name i queden com a NA
 mean_shap %>%
   slice_head(n = 20)
 
@@ -104,11 +114,10 @@ mean_shap <- mean_shap %>%
     TRUE ~ variable_group
   ))
 
+dir.create("results", showWarnings = FALSE, recursive = TRUE)
 writexl::write_xlsx(mean_shap, "results/shap_mean_abs_values_with_variable_groups.xlsx")
 
-# English description
-# viewxl::view_in_xl(mean_shap %>% filter(is.na(english_description)))
-# English description
+# Descripciones en inglés para los ejes y leyendas de las figuras
 mean_shap <- mean_shap %>%
   mutate(
     variable_chr = as.character(variable),
@@ -190,13 +199,7 @@ if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
 }
 
-# Crear el gráfico de barras agrupadas
-# Crear etiquetas personalizadas para el eje x
-x_labels <- setNames(
-  ifelse(order_groups == "Y[t-1]", expression(Y[t-1]), order_groups),
-  order_groups
-)
-
+# Gráfico de barras agrupadas: representación frente a contribución por dominio
 p_distribution <- ggplot(combined_data, aes(x = variable_group, y = pct, fill = origin)) +
   geom_bar(stat = "identity", position = "dodge") +
   geom_text(aes(label = sprintf("%.1f", pct)), 
@@ -221,7 +224,6 @@ p_distribution <- ggplot(combined_data, aes(x = variable_group, y = pct, fill = 
   scale_fill_brewer(palette = "Set2") +
   ylim(0, max(combined_data$pct) * 1.1)
 
-# Save the distribution plot (sin duplicar)
 ggsave(
   filename = file.path(output_dir, "shap_variable_group_distribution.png"),
   plot = p_distribution,
@@ -237,26 +239,13 @@ cols_to_keep <- setdiff(colnames(S), "y_lag1")
 S       <- as.matrix(S)                         # asegurar matriz numérica
 X_eval  <- as.data.frame(X_eval)                # asegurar data.frame
 stopifnot(identical(colnames(S), colnames(X_eval)))  # misma firma de columnas
-# Si tu shapviz es muy antiguo y no acepta baseline:
-sv <- shapviz::shapviz(S, X = X_eval)          # baseline opcional
+sv <- shapviz::shapviz(S, X = X_eval)           # el baseline es opcional en shapviz
 
-# Gráfico sin y_lag1 con mejor diseño
+# Objeto shapviz restringido a las columnas distintas de y_lag1
 sv_filtered <- sv[, cols_to_keep]
-sv_filtered2 <- sv[, "y_lag1"]
 
-# # Crear nuevo objeto shapviz sin y_lag1
-# sv_filtered <- shapviz::shapviz(
-#   object = list(
-#     S = S[, cols_to_keep, drop = FALSE],
-#     X = X_eval[, cols_to_keep, drop = FALSE],
-#     baseline = as.numeric(bias)
-#   )
-# )
-
-
-# Gráfico principal sin y_lag1 - mejorado
 # Vector de mapeo: nombre original -> descripción en inglés
-# Requiere: mean_shap con columnas 'variable' y 'english_description'
+# Parte de mean_shap, con columnas 'variable' y 'english_description'
 label_map <- mean_shap |>
   dplyr::select(variable, english_description) |>
   tibble::deframe()           # named character: names = variable, values = english_description
@@ -268,7 +257,7 @@ lab_fun <- function(x) {
   out
 }
 
-# ------------------ NUEVO: helper para ajustar eje x e Y de los plots de dependencia ------------------
+# ---- Helper para ajustar los ejes X e Y de los plots de dependencia ----
 fix_dependence_plot <- function(p, v, X_eval, label_map = NULL, y_label = "SHAP value", y_accuracy = 0.01, max_label_width = 40, color_var = NULL) {
   # v puede ser vector; usamos la primera variable para el eje x
   v_var <- if (length(v) > 1) v[1] else v
@@ -356,12 +345,11 @@ fix_dependence_plot <- function(p, v, X_eval, label_map = NULL, y_label = "SHAP 
   
   p
 }
-# -----------------------------------------------------------------------------------------------
-# Sustituir los valores de label_map que contienen "AMG32 – Patients with chronic disease in 2 or 3 systems (mean)" y "AMG33 – Patients with chronic disease in 4 or more systems (mean)" por "Patients with chronic disease in 2 or 3 systems (mean)" and "Patients with chronic disease in 4 or more systems (mean)", respectively
+# Etiquetas de los dos indicadores GMA sin el prefijo de código ("AMG32 -", "AMG33 -")
 label_map["gma_mitjana_gma32"] <- "Patients with chronic disease in 2 or 3 systems (mean)"
 label_map["gma_mitjana_gma33"] <- "Patients with chronic disease in 4 or more systems (mean)"
 
-# Función de tema personalizado para gráficos SHAP con mejor calidad visual
+# Tema personalizado para los gráficos SHAP
 theme_shap_custom <- function(base_size = 12) {
   ggplot2::theme_minimal(base_size = base_size) +
     ggplot2::theme(
@@ -422,7 +410,7 @@ ggsave(
   width = 10, height = 8, dpi = 500, bg = "transparent"
 )
 
-# Save dependence plots (usando helper para controlar leyenda eje x y color)
+# Plots de dependencia (el helper controla etiquetas de eje x, eje y y leyenda de color)
 P1 <- shapviz::sv_dependence(sv, v = "y_lag1")
 P1 <- fix_dependence_plot(P1, v = "y_lag1", X_eval = X_eval, label_map = label_map) +
   theme_shap_custom()
@@ -454,7 +442,6 @@ P6 <- fix_dependence_plot(P6, v = "receptes_per_persona", X_eval = X_eval, label
   theme_shap_custom()
 
 # Unificar P4, P5 y P6 en una fila
-library(patchwork)
 P4_5_6_combined <- (P4 | P5 | P6) & theme_shap_custom()
 ggsave(
   filename = file.path(output_dir, "shap_04_05_06_combined_dependence.png"),
@@ -545,7 +532,7 @@ ggsave(
   width = 8, height = 6, dpi = 300, bg = "transparent"
 )
 
-# Corregir PX2: usar solo nombres en inglés para ejes y leyendas
+# Variables de la cuadrícula PX2 que necesitan descripción en inglés en ejes y leyendas
 manual_translations <- c(
   "assigned_pop",
   "poblacio_assignada_i_atesa",
@@ -571,9 +558,7 @@ manual_translations_vec <- setNames(
 # Crear label_map extendido con traducciones manuales
 label_map_extended <- c(label_map, manual_translations_vec)
 
-# Crear plots individuales para PX2 y luego combinarlos
-library(patchwork)
-
+# Plots individuales de PX2, combinados después en una cuadrícula
 PX2_list <- list()
 vars_px2 <- c("assigned_pop", "poblacio_assignada_i_atesa", "tipprof4_acc5d", 
               "agendes_agend09", "agendes_agend02", "caract_eap_indaquas")
