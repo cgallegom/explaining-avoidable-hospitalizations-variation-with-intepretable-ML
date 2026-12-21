@@ -1,8 +1,6 @@
-# 4_descriptive_tables.R - descriptive statistics and composite indices.
-# Builds the descriptive table of ACSC groups reported as Table 1, derives the PCA
-# based composite indices, and exports the covariate correlation plots.
-# Input:   data/0_1_filteredVars.RDS
-# Outputs: outputs/acsc_descriptive_tables.xlsx, correlation plots
+# Descriptive statistics by ACSC group and correlation plots.
+# Input:  data/0_1_filteredVars.RDS
+# Output: outputs/acsc_descriptive_tables.xlsx
 
 library(readxl)
 library(tidyverse)
@@ -10,7 +8,6 @@ library(writexl)
 library(corrplot)
 library(ggcorrplot)
 
-# Load analysis dataset ----------------------------------------------------
 data <- readRDS("data/0_1_filteredVars.RDS")
 
 variable_analysis <- read_excel("variable_analysis.xlsx") %>%
@@ -28,7 +25,6 @@ available_variables <- intersect(variable_analysis$cleaned_name, colnames(data))
 variable_analysis_filtered <- variable_analysis %>%
   filter(cleaned_name %in% available_variables)
 
-# Helper definitions -------------------------------------------------------
 excluded_groups <- stringr::str_to_lower(c("ownership", "ACSC outcomes", "Administrative/Geographic"))
 
 pca_group_definitions <- variable_analysis_filtered %>%
@@ -44,7 +40,7 @@ make_index_name <- function(group_name) {
     paste0("index_", .)
 }
 
-# Build PCA indices --------------------------------------------------------
+# PCA indices
 pca_outputs <- purrr::pmap(
   pca_group_definitions,
   function(variable_group, variables) {
@@ -108,7 +104,6 @@ pca_outputs <- purrr::pmap(
       ))
     }
 
-    # Median imputation keeps all rows while avoiding shifts caused by outliers.
     median_values <- purrr::map_dbl(numeric_variables, ~median(group_converted[[.x]], na.rm = TRUE))
     names(median_values) <- numeric_variables
 
@@ -156,7 +151,6 @@ pca_outputs <- purrr::pmap(
 
     numeric_matrix <- as.matrix(group_imputed %>% select(all_of(variables_used)))
 
-    # PCA with centering and scaling to place all indicators on the same scale.
     pca_model <- prcomp(numeric_matrix, center = TRUE, scale. = TRUE)
 
     importance_tbl <- summary(pca_model)$importance
@@ -249,11 +243,11 @@ pca_variance_summary <- purrr::map_dfr(pca_outputs, "variance") %>%
 data_augmented <- data %>%
   left_join(index_data, by = c("eap_anonym_cod", "year"))
 
-# ACSC thresholds ----------------------------------------------------------
+# Cut-points
 low_threshold <- 750
 high_threshold <- 1250
 
-# Per-EAP transition metrics, computed before collapsing the panel
+# Transitions between strata, before averaging over the period
 acsc_transition_summary <- data_augmented %>%
   arrange(eap_anonym_cod, year) %>%
   mutate(
@@ -287,7 +281,7 @@ acsc_transition_summary <- data_augmented %>%
     )
   )
 
-# Collapse to EAP level: mean of the numeric variables
+# Team averages over the period
 numeric_vars_to_collapse <- data_augmented %>%
   select(where(is.numeric), -year) %>%
   colnames()
@@ -303,7 +297,7 @@ data_by_eap <- data_augmented %>%
       ~ mean(.x, na.rm = TRUE),
       .names = "{.col}"
     ),
-    # Categorical: use mode (most frequent) or last available value
+    # Most frequent category
     across(
       all_of(categorical_vars_available),
       ~ {
@@ -316,7 +310,6 @@ data_by_eap <- data_augmented %>%
     .groups = "drop"
   ) %>%
   mutate(
-    # Convert caract_eap_eaptipus2 to Rural/Urban
     caract_eap_eaptipus2 = case_when(
       is.na(caract_eap_eaptipus2) ~ NA_character_,
       str_detect(caract_eap_eaptipus2, "R$") ~ "Rural",
@@ -324,7 +317,6 @@ data_by_eap <- data_augmented %>%
     )
   )
 
-# ACSC level assigned from the EAP mean of acsc_100mil_hab
 data_by_eap <- data_by_eap %>%
   mutate(
     acsc_level = case_when(
@@ -336,7 +328,6 @@ data_by_eap <- data_by_eap %>%
     acsc_level = factor(acsc_level, levels = c("Low", "Medium", "High"))
   )
 
-# Mobility indicators and transition rates
 acsc_transition_directions <- data_augmented %>%
   arrange(eap_anonym_cod, year) %>%
   mutate(
@@ -376,13 +367,12 @@ data_by_eap <- data_by_eap %>%
   ) %>%
   left_join(acsc_transition_directions, by = "eap_anonym_cod")
 
-# Threshold metadata reported alongside the tables
 acsc_thresholds <- tibble(
   threshold_label = c("Low/Medium cutoff", "Medium/High cutoff"),
   threshold_value = c(low_threshold, high_threshold)
 )
 
-# Yearly transition diagnostics, computed on the uncollapsed panel
+# Transitions by year
 acsc_transition_longitudinal <- data_augmented %>%
   arrange(eap_anonym_cod, year) %>%
   mutate(
@@ -430,7 +420,6 @@ acsc_transition_counts <- acsc_transition_summary %>%
   count(n_levels, has_transition, name = "n_eaps") %>%
   arrange(desc(n_levels), desc(has_transition))
 
-# Calculate transition rates by ACSC level and year
 acsc_transition_by_level_year <- data_augmented %>%
   arrange(eap_anonym_cod, year) %>%
   mutate(
@@ -446,9 +435,9 @@ acsc_transition_by_level_year <- data_augmented %>%
   mutate(
     prev_level = dplyr::lag(acsc_level_yearly),
     prev_year = dplyr::lag(year),
-    eligible_transition = !is.na(acsc_level_yearly) & 
-      !is.na(prev_level) & 
-      !is.na(prev_year) & 
+    eligible_transition = !is.na(acsc_level_yearly) &
+      !is.na(prev_level) &
+      !is.na(prev_year) &
       year == prev_year + 1,
     transition_up = case_when(
       !eligible_transition ~ NA,
@@ -474,21 +463,21 @@ acsc_transition_by_level_year <- data_augmented %>%
     n_transitions_up = sum(transition_up, na.rm = TRUE),
     n_transitions_down = sum(transition_down, na.rm = TRUE),
     n_transitions_same = sum(transition_same, na.rm = TRUE),
-    rate_transition_up = if_else(n_eaps_origin > 0, 
-                                  (n_transitions_up / n_eaps_origin) * 100, 
+    rate_transition_up = if_else(n_eaps_origin > 0,
+                                  (n_transitions_up / n_eaps_origin) * 100,
                                   NA_real_),
-    rate_transition_down = if_else(n_eaps_origin > 0, 
-                                    (n_transitions_down / n_eaps_origin) * 100, 
+    rate_transition_down = if_else(n_eaps_origin > 0,
+                                    (n_transitions_down / n_eaps_origin) * 100,
                                     NA_real_),
-    rate_transition_same = if_else(n_eaps_origin > 0, 
-                                    (n_transitions_same / n_eaps_origin) * 100, 
+    rate_transition_same = if_else(n_eaps_origin > 0,
+                                    (n_transitions_same / n_eaps_origin) * 100,
                                     NA_real_),
     .groups = "drop"
   ) %>%
   rename(origin_level = prev_level) %>%
   arrange(year, origin_level)
 
-# Descriptive table (now EAP-level) ----------------------------------------
+# Descriptive table: indices
 descriptive_group_codes <- stringr::str_to_lower(c("ownership", "ACSC outcomes", "Administrative/Geographic"))
 
 descriptive_variables <- variable_analysis_filtered %>%
@@ -496,7 +485,6 @@ descriptive_variables <- variable_analysis_filtered %>%
   pull(cleaned_name) %>%
   unique()
 
-# Include mobility indicators in summary
 summary_vars <- unique(c(index_columns, descriptive_variables, "n_levels", "transitions", "transition_up_rate", "transition_down_rate"))
 
 missing_summary_vars <- setdiff(summary_vars, colnames(data_by_eap))
@@ -522,7 +510,6 @@ variable_metadata <- variable_analysis_filtered %>%
   select(variable = cleaned_name, variable_group) %>%
   distinct()
 
-# Add metadata for mobility indicators
 mobility_metadata <- tibble(
   variable = c("n_levels", "transitions", "transition_up_rate", "transition_down_rate"),
   variable_group = "Mobility indicators"
@@ -613,10 +600,10 @@ descriptive_table <- formatted_summary %>%
   select(variable_group, variable, test_method, test_p_value, all_of(desired_group_columns)) %>%
   arrange(variable_group, variable)
 
-# Descriptive table for original variables (EAP-level) ---------------------
+# Descriptive table: original variables
 original_vars_list <- c(
   "gma_mitjana_gma", "facilitat_pel_dia_de_visita",
-  "pacients_polimedicats_amb_mes_de_10_principis_actius", 
+  "pacients_polimedicats_amb_mes_de_10_principis_actius",
   "tipprof_acc2d",
   "tipprof_acc3d", "tipprof_acc5d",
   "tipprof1_acc3d", "tipprof4_acc3d",
@@ -642,7 +629,7 @@ original_vars_list <- c(
   "utilitzacio_de_la_meva_salut_usuaris",
   "utilitzacio_de_le_consulta_professionals",
   "utilitzacio_de_le_consulta_usuaris", "caract_eap_indaquas",
-  "caract_eap_medea",  
+  "caract_eap_medea",
   "caract_eap_pobtip",
   "transitions",
   "transition_up_rate",
@@ -710,7 +697,7 @@ original_vars_formatted_summary <- original_vars_summary_stats %>%
   mutate(
     group_summary = case_when(
       is.na(mean) ~ NA_character_,
-      TRUE ~ sprintf("%.2f (%.2f), %.2f", 
+      TRUE ~ sprintf("%.2f (%.2f), %.2f",
                      ifelse(is.na(mean), NA_real_, mean),
                      ifelse(is.na(sd), NA_real_, sd),
                      ifelse(is.na(median), NA_real_, median))
@@ -718,7 +705,6 @@ original_vars_formatted_summary <- original_vars_summary_stats %>%
   ) %>%
   select(variable, acsc_level, n, group_summary)
 
-# Calculate max N per ACSC level for column headers
 max_n_by_level <- original_vars_formatted_summary %>%
   group_by(acsc_level) %>%
   summarise(max_n = max(n, na.rm = TRUE), .groups = "drop")
@@ -742,12 +728,12 @@ original_vars_descriptive_table <- original_vars_formatted_summary %>%
     Test = ifelse(is.na(test_p_value), NA_character_, "Kruskal-Wallis"),
     `p-value` = ifelse(is.na(test_p_value), NA_real_, round(test_p_value, 4))
   ) %>%
-  select(variable_group, variable, english_description, 
-         Low = Low_group_summary, Medium = Medium_group_summary, High = High_group_summary, 
+  select(variable_group, variable, english_description,
+         Low = Low_group_summary, Medium = Medium_group_summary, High = High_group_summary,
          Test, `p-value`) %>%
   arrange(variable_group, variable)
 
-# Add categorical originals: grup_eap, etc (EAP-level) ---------------------
+# Categorical variables
 categorical_original_vars <- intersect(non_numeric_original_vars, c("grup_eap", "caract_eap_eaptipus", "caract_eap_eaptipus2", "caract_eap_eapaga"))
 
 if (length(categorical_original_vars) > 0) {
@@ -765,7 +751,6 @@ if (length(categorical_original_vars) > 0) {
     group_by(variable_base, acsc_level, category) %>%
     summarise(n = n(), .groups = "drop")
 
-  # Calculate percentages
   cat_totals <- cat_long %>%
     filter(!is.na(category)) %>%
     group_by(variable_base, acsc_level) %>%
@@ -782,7 +767,6 @@ if (length(categorical_original_vars) > 0) {
     ) %>%
     select(variable_base, variable, acsc_level, group_summary)
 
-  # Chi-square tests for categorical variables
   cat_tests <- cat_long %>%
     filter(!is.na(category) & !is.na(acsc_level)) %>%
     group_by(variable_base) %>%
@@ -827,7 +811,6 @@ if (length(categorical_original_vars) > 0) {
     arrange(variable_group, variable)
 }
 
-# Rename columns to include max N in headers
 low_max_n <- max_n_by_level %>% filter(acsc_level == "Low") %>% pull(max_n)
 medium_max_n <- max_n_by_level %>% filter(acsc_level == "Medium") %>% pull(max_n)
 high_max_n <- max_n_by_level %>% filter(acsc_level == "High") %>% pull(max_n)
@@ -839,24 +822,20 @@ original_vars_descriptive_table <- original_vars_descriptive_table %>%
     !!sprintf("High (N=%d)", high_max_n) := High
   )
 
-# Correlation matrices and plots for ORIGINAL variables --------------------
-# Use only numeric original variables that are in the descriptive table
+# Correlations
 correlation_original_vars <- original_vars_available[
   purrr::map_lgl(original_vars_available, ~is.numeric(data_by_eap[[.x]]))
 ]
 
-# Remove any variables with zero variance
 correlation_original_data <- data_by_eap %>%
   select(all_of(correlation_original_vars)) %>%
   select(where(~is.numeric(.) && sd(., na.rm = TRUE) > 0))
 
-# Create mapping from cleaned_name to english_description
 variable_name_mapping <- variable_analysis %>%
   filter(cleaned_name %in% colnames(correlation_original_data)) %>%
   select(cleaned_name, english_description) %>%
   distinct()
 
-# Add manual mappings for transition variables not in variable_analysis
 manual_mappings <- tibble(
   cleaned_name = c("transitions", "transition_up_rate", "transition_down_rate"),
   english_description = c("Number of transitions", "Transition up rate", "Transition down rate")
@@ -865,7 +844,6 @@ manual_mappings <- tibble(
 variable_name_mapping <- bind_rows(variable_name_mapping, manual_mappings) %>%
   distinct()
 
-# Rename columns to English descriptions
 correlation_original_data_renamed <- correlation_original_data
 current_names <- colnames(correlation_original_data_renamed)
 
@@ -873,16 +851,14 @@ for (i in seq_along(current_names)) {
   english_name <- variable_name_mapping %>%
     filter(cleaned_name == current_names[i]) %>%
     pull(english_description)
-  
+
   if (length(english_name) > 0) {
     colnames(correlation_original_data_renamed)[i] <- english_name[1]
   }
 }
 
-# Original values correlation
 cor_matrix_original <- cor(correlation_original_data_renamed, use = "pairwise.complete.obs", method = "spearman")
 
-# Standardized values correlation
 correlation_original_data_std <- correlation_original_data_renamed %>%
   mutate(across(everything(), ~scale(.)[,1]))
 
@@ -892,14 +868,12 @@ output_dir <- "outputs"
 if (!dir.exists(output_dir)) {
   dir.create(output_dir, recursive = TRUE)
 }
-# Create correlation plots
 output_plots_dir <- file.path(output_dir, "correlation_plots")
 if (!dir.exists(output_plots_dir)) {
   dir.create(output_plots_dir, recursive = TRUE)
 }
 
-# Plot 1: Original values
-png(file.path(output_plots_dir, "correlation_matrix_original.png"), 
+png(file.path(output_plots_dir, "correlation_matrix_original.png"),
     width = 16, height = 16, units = "in", res = 300)
 ggcorrplot(cor_matrix_original,
            method = "square",
@@ -913,8 +887,7 @@ ggcorrplot(cor_matrix_original,
         plot.title = element_text(hjust = 0.5, size = 16, face = "bold"))
 dev.off()
 
-# Plot 2: Standardized values
-png(file.path(output_plots_dir, "correlation_matrix_standardized.png"), 
+png(file.path(output_plots_dir, "correlation_matrix_standardized.png"),
     width = 16, height = 16, units = "in", res = 300)
 ggcorrplot(cor_matrix_standardized,
            method = "square",
@@ -928,10 +901,9 @@ ggcorrplot(cor_matrix_standardized,
         plot.title = element_text(hjust = 0.5, size = 16, face = "bold"))
 dev.off()
 
-# Alternative: corrplot style (more traditional)
-png(file.path(output_plots_dir, "correlation_matrix_original_circles.png"), 
+png(file.path(output_plots_dir, "correlation_matrix_original_circles.png"),
     width = 16, height = 16, units = "in", res = 300)
-corrplot(cor_matrix_original, 
+corrplot(cor_matrix_original,
          method = "circle",
          type = "lower",
          tl.col = "black",
@@ -941,9 +913,9 @@ corrplot(cor_matrix_original,
          mar = c(0, 0, 2, 0))
 dev.off()
 
-png(file.path(output_plots_dir, "correlation_matrix_standardized_circles.png"), 
+png(file.path(output_plots_dir, "correlation_matrix_standardized_circles.png"),
     width = 16, height = 16, units = "in", res = 300)
-corrplot(cor_matrix_standardized, 
+corrplot(cor_matrix_standardized,
          method = "circle",
          type = "lower",
          tl.col = "black",
@@ -953,14 +925,13 @@ corrplot(cor_matrix_standardized,
          mar = c(0, 0, 2, 0))
 dev.off()
 
-# Export correlation matrices to Excel
 cor_matrix_original_df <- as.data.frame(cor_matrix_original) %>%
   rownames_to_column("Variable")
 
 cor_matrix_standardized_df <- as.data.frame(cor_matrix_standardized) %>%
   rownames_to_column("Variable")
 
-# Export artifacts ---------------------------------------------------------
+# Export
 indices_data <- index_data
 acsc_descriptive_table <- descriptive_table
 acsc_pca_variance <- pca_variance_summary
@@ -977,7 +948,6 @@ if (!dir.exists(output_dir)) {
 
 output_path <- file.path(output_dir, "acsc_descriptive_tables.xlsx")
 
-# english_description is already attached above, so no further join is needed here.
 write_xlsx(
   list(
     "Descriptive table" = acsc_descriptive_table,

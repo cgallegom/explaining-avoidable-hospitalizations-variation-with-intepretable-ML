@@ -1,13 +1,7 @@
-# r06_threshold_sensitivity.R - sensitivity of the selected covariate set to the
-# selection thresholds. Sweeps the rule
-#   sel_all = {stability >= s under Boruta or Elastic Net} UNION {cumulative SHAP <= c}
-# over s in {0.5, 0.6, 0.7, 1.0} and c in {0.80, 0.85, 0.90, 0.95}, reporting set size
-# and Jaccard similarity against the published 251-covariate set.
-# Runs on the stored selection artefacts: Boruta is not re-executed.
-# NOTE: the original selection used two folds, so observed fold shares take only the
-# values 0.5 and 1.0; thresholds of 0.6 and above mean 'selected in both folds'.
-# Outputs: revision/analysis/threshold_sensitivity.csv,
-#          revision/tables/tab_threshold_sensitivity.tex
+# Size of the selected set under other stability and cumulative-SHAP thresholds.
+# Uses the stored selection results. With two folds, any stability threshold above 0.5
+# means selected in both.
+# Output: revision/analysis/threshold_sensitivity.csv, revision/tables/tab_threshold_sensitivity.tex
 
 suppressPackageStartupMessages({
   library(dplyr); library(readr); library(tidyr); library(purrr)
@@ -19,7 +13,7 @@ boruta_stability <- art$boruta_stability
 enet_stability   <- art$enet_stability
 shap_summary     <- art$shap_summary
 sel_all          <- art$sel_all
-# universo de predictores evaluados = variables con SHAP o estabilidad registrada
+# Covariates with a stored signal
 predictor_names <- unique(c(shap_summary$var, boruta_stability$var, enet_stability$var))
 
 cat("== r06: artefactos cargados ==\n")
@@ -59,7 +53,7 @@ sens <- grid |>
 
 print(sens, n = 20)
 
-# Verificación: la celda (0.6, 0.90) debe reproducir las 251 publicadas
+# The cell (0.6, 0.90) should return the published set
 check <- sens |> filter(stability == 0.6, shap_cum == 0.90)
 cat("\nCheck reproducción regla publicada (0.6, 0.90): n =", check$n_selected,
     "| Jaccard =", round(check$jaccard_vs_251, 3), "(esperado n=251, J=1)\n")
@@ -75,4 +69,3 @@ tab <- sens |>
 write_booktabs(tab, "revision/tables/tab_threshold_sensitivity.tex",
                caption = "Sensitivity of the selected feature set to the multi-signal ensemble thresholds. The published rule (stability $\\geq$0.6, cumulative SHAP $\\leq$0.90) yields 251 covariates",
                label = "tab:threshold_sensitivity", digits = 2)
-cat("== r06 DONE ==\n")

@@ -1,12 +1,9 @@
-# run_jobD.R — r05 (métricas ponderadas) + r08 (significado práctico) + r09 (SHAP dominios ± lag).
-# Carga UNA sola vez el archivo de resultados del conjunto reducido y reconstruye
-# train/test exactamente como 3_shap_analysis.R y 2_models.R.
-# Outputs en revision/analysis y revision/tables.
+# Three analyses that share the 107 MB results archive: population-weighted metrics (r05),
+# practical value of the gain (r08) and SHAP shares with and without the lag (r09).
+# The stored boosters need xgboost 1.7.11.1. Set XGB_COMPAT_LIB to a library that has it.
+# Output: revision/analysis/, revision/tables/
 
-# Los boosters guardados se serializaron con xgboost 1.7.11.1 y xgboost 3.x no puede leer
-# ese formato. Si la variable de entorno XGB_COMPAT_LIB apunta a una librería con la
-# versión 1.7.11.1, esa ruta se antepone a .libPaths().
-compat_lib <- Sys.getenv("XGB_COMPAT_LIB", unset = "")   # librería R con xgboost 1.7.11.1
+compat_lib <- Sys.getenv("XGB_COMPAT_LIB", unset = "")
 if (dir.exists(file.path(compat_lib, "xgboost"))) .libPaths(c(compat_lib, .libPaths()))
 suppressPackageStartupMessages({
   library(xgboost)
@@ -20,10 +17,9 @@ source("scripts/revision/domain_map.R")
 
 cat("== JOB D: cargando leaderboard RData...\n")
 load("results/2_results_leaderboard_reduced_dataset_09-11-2025.RData")
-load("data/1_workspace_feat_selection_623Vars07-11-2025.RData")  # data, sel_all
+load("data/1_workspace_feat_selection_623Vars07-11-2025.RData")
 set.seed(2025)
 
-# ---- Reconstrucción idéntica a la de 3_shap_analysis.R ----
 data <- data |>
   arrange(eap_anonym_cod, year) |>
   group_by(eap_anonym_cod) |>
@@ -43,7 +39,7 @@ cat("test_df:", nrow(test_df), "x", ncol(test_df), "\n")
 dir.create("revision/analysis", showWarnings = FALSE, recursive = TRUE)
 dir.create("revision/tables",   showWarnings = FALSE, recursive = TRUE)
 
-# ---- Predicciones de todos los modelos guardados sobre test 2023 ----
+# Predictions of the stored models
 fits <- list(
   Lasso           = out_lasso$final_fit,
   Ridge           = out_ridge$final_fit,
@@ -69,7 +65,7 @@ preds_df <- bind_rows(preds_all)
 write_csv(preds_df, "revision/analysis/test_predictions_all_models.csv")
 cat("Predicciones test guardadas (", nrow(preds_df), "filas )\n")
 
-# ================= r05 — Métricas ponderadas por población =================
+# Population-weighted metrics (r05)
 cat("\n== r05: métricas ponderadas ==\n")
 w_var <- if ("assigned_pop" %in% names(test_df)) "assigned_pop" else "poblacio_assignada_i_atesa"
 cat("Peso usado:", w_var, "| NAs:", sum(is.na(test_df[[w_var]])), "\n")
@@ -85,7 +81,6 @@ perf_w <- map_dfr(names(preds_all), function(nm) {
 print(perf_w, n = 30)
 write_csv(perf_w, "revision/analysis/weighted_metrics.csv")
 
-# tabla comparativa RMSE no ponderado vs ponderado
 unw <- map_dfr(names(preds_all), function(nm) {
   df <- preds_all[[nm]] |> filter(!is.na(pred))
   point_metrics(df) |> mutate(model = nm)
@@ -102,11 +97,10 @@ tab5 <- cmp |> transmute(
 write_booktabs(tab5, "revision/tables/tab_weighted_metrics.tex",
   caption = "Population-weighted test-set error (weights: assigned population; 95\\% bootstrap CIs, B=1{,}000) compared with unweighted RMSE",
   label = "tab:weighted_metrics", digits = 1)
-cat("== r05 DONE ==\n")
 
-# ================= r08 — Significado práctico del 19% =================
+# Practical value of the gain (r08)
 cat("\n== r08: significado práctico ==\n")
-best_nm <- "Lasso"   # mejor RMSE test publicado; XGB usado para interpretabilidad
+best_nm <- "Lasso"
 top_q <- 0.20
 
 practical <- map_dfr(c(best_nm, "XGBoost_default", "Naive_lag1"), function(nm) {
@@ -145,9 +139,8 @@ tab8 <- practical |> transmute(
 write_booktabs(tab8, "revision/tables/tab_practical_significance.tex",
   caption = "Practical planning value of the predictive gain: identification of the top-20\\% burden quintile, rank stability, and mean absolute error translated into annual admissions for the median-population PCT (test year 2023)",
   label = "tab:practical_significance", digits = 2)
-cat("== r08 DONE ==\n")
 
-# ================= r09 — SHAP por dominios con/sin y_lag1 + grouped importance =================
+# SHAP shares by domain (r09)
 cat("\n== r09: SHAP dominios ± lag ==\n")
 wf   <- out_xgb_default$final_fit
 rx   <- workflows::extract_recipe(wf)
@@ -163,7 +156,7 @@ bias_name <- intersect(colnames(Sh), c("BIAS", "BASE_VALUE"))[1]
 S <- Sh[, setdiff(colnames(Sh), bias_name), drop = FALSE]
 cat("Matriz SHAP:", nrow(S), "x", ncol(S), "\n")
 
-# columnas post-dummy -> variable original: prefijo más largo que matchea un predictor original
+# Dummy columns go back to the longest matching variable name
 orig_vars <- setdiff(predictors, character(0))
 match_orig <- function(col) {
   hits <- orig_vars[startsWith(col, orig_vars)]
@@ -177,7 +170,7 @@ mean_abs <- tibble(shap_col = colnames(S),
                    mean_abs_shap = colMeans(abs(S), na.rm = TRUE)) |>
   left_join(col_map, by = "shap_col") |>
   group_by(variable) |>
-  summarise(mean_abs_shap = sum(mean_abs_shap), .groups = "drop")  # suma sobre dummies
+  summarise(mean_abs_shap = sum(mean_abs_shap), .groups = "drop")
 
 dm_map <- map_domains(mean_abs$variable)
 shap_dom <- mean_abs |>
@@ -210,12 +203,11 @@ write_booktabs(tab9, "revision/tables/tab_domain_shares_lag.tex",
   caption = "Domain-level decomposition of mean absolute SHAP contributions (XGBoost, test year 2023), including and excluding the autoregressive term",
   label = "tab:domain_shares_lag", digits = 1)
 
-# correlaciones entre variables top (transparencia sobre SHAP bajo correlación)
+# Correlations among the top covariates
 top10 <- mean_abs |> arrange(desc(mean_abs_shap)) |> slice_head(n = 10) |> pull(variable)
 top10_num <- intersect(top10, names(test_df)[sapply(test_df, is.numeric)])
 ct <- cor(test_df[, top10_num], use = "pairwise.complete.obs", method = "spearman")
 write.csv(round(ct, 2), "revision/analysis/top10_shap_correlations.csv")
 cat("Correlaciones Spearman top-10 guardadas. Máx |rho| off-diagonal:",
     max(abs(ct[upper.tri(ct)])), "\n")
-cat("== r09 DONE ==\n")
 cat("\n== JOB D COMPLETO ==\n")

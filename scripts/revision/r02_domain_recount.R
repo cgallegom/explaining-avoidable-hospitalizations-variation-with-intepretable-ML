@@ -1,10 +1,6 @@
-# r02_domain_recount.R - covariate counts per conceptual domain.
-# Recomputes the variable -> domain counts at three pipeline stages: the initial
-# feature space, the 623-column final set, and the 251 selected covariates. Also
-# emits the complete variable-level mapping.
-# Outputs: revision/analysis/domain_counts.csv,
-#          revision/analysis/variable_domain_mapping.xlsx,
-#          revision/tables/tab_domain_counts.tex
+# Covariates per domain in the initial, final and selected sets.
+# Output: revision/analysis/domain_counts.csv, revision/analysis/variable_domain_mapping.xlsx,
+#         revision/tables/tab_domain_counts.tex
 
 suppressPackageStartupMessages({
   library(dplyr); library(tidyr); library(readr)
@@ -13,7 +9,7 @@ source("scripts/revision/domain_map.R")
 
 raw  <- readRDS("data/input_0_0_data.RDS")
 filt <- readRDS("data/0_1_filteredVars.RDS")
-load("data/1_workspace_feat_selection_623Vars07-11-2025.RData")  # aporta sel_all (251)
+load("data/1_workspace_feat_selection_623Vars07-11-2025.RData")
 
 stopifnot(exists("sel_all"))
 cat("== r02: sel_all tiene", length(sel_all), "variables ==\n")
@@ -53,7 +49,7 @@ cat("\nTotales: initial =", sum(counts$initial_space),
     "| selected =", sum(counts$selected_251), "\n")
 cat("\n")
 
-# ---- Mapeo completo por variable (apéndice / supplementary) ----
+# Full mapping
 full_mapping <- map_domains(setdiff(names(filt), id_cols), dm) |>
   mutate(
     in_selected_251 = variable %in% sel_all,
@@ -80,7 +76,7 @@ write_booktabs(tab, "revision/tables/tab_domain_counts.tex",
                label = "tab:domain_counts", digits = 0)
 
 writeLines(c(
-  "# r02 — Recuento de dominios",
+  "# r02 - Recuento de dominios",
   "",
   sprintf("- initial_space total: %d.", sum(counts$initial_space)),
   sprintf("- final_623 total: %d (columnas del dataset final menos target/IDs).", sum(counts$final_623)),
@@ -90,4 +86,3 @@ writeLines(c(
   "Los conteos por dominio para el .tex corregido están en domain_counts.csv;",
   "el mapeo completo variable->dominio en variable_domain_mapping.xlsx."
 ), "revision/analysis/r02_notes.md")
-cat("== r02 DONE ==\n")

@@ -1,9 +1,6 @@
-# r01_sample_accounting.R - sample accounting for the unbalanced panel.
-# Counts teams and team-year observations per year and lists the absent team-year
-# cells (team openings, closures and mergers).
-# Outputs: revision/analysis/sample_accounting_by_year.csv,
-#          revision/analysis/missing_team_years.csv,
-#          revision/tables/tab_sample_accounting.tex
+# Teams and team-year observations by year, and team-years absent from the panel.
+# Output: revision/analysis/sample_accounting_by_year.csv, revision/analysis/missing_team_years.csv,
+#         revision/tables/tab_sample_accounting.tex
 
 suppressPackageStartupMessages({
   library(dplyr); library(tidyr); library(readr)
@@ -20,9 +17,9 @@ cat("droppedVars (filas):", nrow(dropped), "\n")
 cat("check cascada cols : ", ncol(raw), "-", nrow(dropped), "=", ncol(raw) - nrow(dropped),
     " (esperado", ncol(filt), ")\n\n")
 
-stopifnot(nrow(raw) == nrow(filt))  # el filtro elimina columnas, no filas
+stopifnot(nrow(raw) == nrow(filt))  # the filter drops columns, not rows
 
-# ---- EAPs y observaciones por año ----
+# Teams and observations by year
 by_year <- filt |>
   group_by(year) |>
   summarise(n_pct = n_distinct(eap_anonym_cod), n_obs = n(), .groups = "drop")
@@ -33,7 +30,7 @@ n_years <- n_distinct(filt$year)
 cat("\nEAPs únicos:", n_teams, "| años:", n_years,
     "| balanceado sería:", n_teams * n_years, "| observado:", nrow(filt), "\n")
 
-# ---- Celdas faltantes del panel ----
+# Absent team-years
 full_grid <- expand_grid(
   eap_anonym_cod = unique(filt$eap_anonym_cod),
   year           = sort(unique(filt$year))
@@ -49,11 +46,10 @@ cat("\nEquipos con panel completo (6 años):", n_complete,
     "| incompleto:", nrow(teams_incomplete), "\n")
 cat("\n")
 
-# ---- Candidatos a columna de población (para r05) ----
 pop_cols <- grep("pobla|pop|assign", names(filt), value = TRUE, ignore.case = TRUE)
 cat("Candidatos a población asignada:", paste(head(pop_cols, 15), collapse = ", "), "\n\n")
 
-# ---- Missingness del target y de y_lag1 tras el lag ----
+# Missing outcome and lag
 cat("NAs en target:", sum(is.na(filt$acsc_100mil_hab)), "\n")
 lagged <- filt |>
   arrange(eap_anonym_cod, year) |>
@@ -63,7 +59,6 @@ lagged <- filt |>
 cat("NAs en y_lag1 (por diseño, primer año de cada EAP):", sum(is.na(lagged$y_lag1)), "\n")
 cat("Filas test 2023:", sum(filt$year == max(filt$year)), "\n\n")
 
-# ---- Outputs ----
 dir.create("revision/analysis", showWarnings = FALSE, recursive = TRUE)
 dir.create("revision/tables",   showWarnings = FALSE, recursive = TRUE)
 
@@ -93,4 +88,3 @@ notes <- c(
   ""
 )
 writeLines(notes, "revision/analysis/r01_notes.md")
-cat("== r01 DONE ==\n")

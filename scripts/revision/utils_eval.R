@@ -1,8 +1,5 @@
-# utils_eval.R — Métricas e IC bootstrap idénticos a los de scripts/2_models.R, más
-# las variantes ponderadas por población y un escritor de tablas booktabs.
-# df_preds: tibble con columnas truth, pred (y opcionalmente w = peso poblacional).
-# Semilla: los scripts que llaman a estas funciones fijan set.seed(2025) antes del
-# bootstrap, igual que 2_models.R.
+# Error metrics, bootstrap intervals and LaTeX table writer. Same definitions as 2_models.R.
+# Callers set the seed (2025) before the bootstrap.
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -48,9 +45,7 @@ model_performance_with_ci <- function(name, df_preds, B = 1000, conf = 0.95) {
     select(model, metric, estimate, ci_low, ci_high)
 }
 
-# ---- Population-weighted variants ----
-# RMSE_w = sqrt( sum(w*(t-p)^2)/sum(w) );  MAE_w = sum(w*|t-p|)/sum(w)
-# R2_w   = 1 - sum(w*(t-p)^2)/sum(w*(t-mean_w(t))^2)
+# Weighted by assigned population
 
 point_metrics_weighted <- function(df) {
   stopifnot("w" %in% names(df))
@@ -92,7 +87,7 @@ model_performance_weighted <- function(name, df_preds, B = 1000, conf = 0.95) {
     select(model, metric, estimate, ci_low, ci_high)
 }
 
-# ---- Escritura de tablas booktabs sencillas ----
+# LaTeX tables
 write_booktabs <- function(df, path, caption = "", label = "", digits = 2,
                            align = NULL) {
   df_f <- df |> mutate(across(where(is.numeric), \(x) formatC(x, format = "f", digits = digits, big.mark = ",")))

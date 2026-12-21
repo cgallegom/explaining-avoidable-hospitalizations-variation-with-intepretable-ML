@@ -1,201 +1,162 @@
 # From Patients to Providers: Explaining Variation in Avoidable Hospitalizations with Interpretable Machine Learning
 
-Replication code for the study of ambulatory care sensitive condition (ACSC) hospitalization
-rates across Catalan primary care teams, 2018–2023.
+Code for the study of ambulatory care sensitive condition (ACSC) hospitalization rates across
+primary care teams in Catalonia, 2018–2023.
 
-**Author**: Carlos Gallego-Moll — INARBE, Universidad Pública de Navarra; Department of
+**Author**: Carlos Gallego-Moll. INARBE, Universidad Pública de Navarra; Department of
 Econometrics, Statistics and Applied Economics, Universitat de Barcelona.
 ORCID [0000-0001-7215-4584](https://orcid.org/0000-0001-7215-4584).
 
-## What this study does
+## The study
 
-ACSC hospitalizations are admissions that timely and effective primary care can often prevent, so
-their rate is used as a performance signal for primary care. Most work explaining geographic
-variation in that rate draws on demand-side information: case-mix, morbidity, deprivation. This
-study asks how much is added by supply-side information — how teams are staffed, resourced,
-organized and used — and which specific organizational features carry that signal.
+The unit of analysis is the primary care team. The panel is unbalanced: 379 teams and 2,241
+team-year observations. Models are trained on 2018–2022 and evaluated on 2023.
 
-The unit of analysis is the primary care team (PCT). The panel covers 379 teams over six years
-(2,241 team-year observations; it is unbalanced because teams open, close and merge). Models are
-trained on 2018–2022 and evaluated on a held-out 2023.
+- **RQ1**: To what extent does integrating supply-side factors with demand-side factors improve the
+  predictive accuracy of ACSC rates relative to autoregressive baselines, both naïve and statistical?
+- **RQ2**: What is the relative contribution of supply-side domains to the model's predictions?
+- **RQ3**: Which specific supply-side covariates emerge as key predictive correlates of ACSC variation?
 
-Three research questions:
+On the 2023 test year, Lasso and XGBoost reach an RMSE of 95.8 and 96.4, against 118.4 for naïve
+persistence and 106.7 for an entity fixed-effects panel autoregression. The gain comes from the
+combined information set. In nested models that keep the lagged outcome, supply-side covariates
+improve on need covariates for Lasso but not for XGBoost, so their separate contribution is not
+established.
 
-- **RQ1** — Does integrating supply-side covariates improve prediction over autoregressive and
-  conventional statistical baselines?
-- **RQ2** — What is the relative contribution of each conceptual domain?
-- **RQ3** — Which specific supply-side covariates are systematically associated with variation?
-
-Headline results: Lasso and XGBoost reach a test RMSE of 95.8 and 96.4, a 19% reduction against
-the naïve lag-1 baseline (118.4) and roughly 10% against an entity fixed-effects panel
-autoregression (106.7), the strongest conventional comparator. In the grouped SHAP decomposition
-the autoregressive term takes 32.5% of total importance; among substantive domains clinical
-morbidity leads (22.3%), then service utilization (18.0%), quality indicators (14.8%), provider
-resources (7.8%) and population/socioeconomic covariates (4.4%). Ownership adds essentially
-nothing conditional on the rest.
-
-All results are predictive associations, not causal estimates. Nothing here identifies levers
-that will lower ACSC rates if manipulated.
+All results are predictive associations, not causal effects.
 
 ## Data availability
 
-**The microdata are not in this repository and cannot be redistributed.** Access is governed by
-the PADRIS programme (Data Analytics Programme for Research and Innovation in Health), managed by
-the Agency for Health Quality and Assessment of Catalonia (AQuAS). Requests require research
-ethics committee approval and are restricted to accredited research centres, SISCAT agents,
-public university research centres and the health administration. Contact **padris@gencat.cat**.
+**The microdata are not in this repository and cannot be redistributed.** Access is governed by the
+PADRIS program (Data Analytics Program for Research and Innovation in Health) of the Agency for
+Health Quality and Assessment of Catalonia (AQuAS). It requires approval by a research ethics
+committee and is restricted to accredited research centers, SISCAT agents, public university
+research centers and the health administration. Contact: **padris@gencat.cat**.
 
-The code is therefore auditable but not end-to-end executable without a data-access agreement.
-Every analytical step can be inspected and, by a researcher holding the data, re-run exactly;
-random seeds are set throughout.
+The code can be inspected by anyone and re-run by a researcher who holds the data. The extract goes
+in `data/input_0_0_data.RDS`. The folders `data/`, `results/`, `outputs/` and `revision/` are created
+by the scripts and are not tracked. The Supplemental Materials and the variable dictionary
+(`variable_analysis.xlsx`) are included.
 
-To let the published figures be checked without the microdata, the repository includes the
-supplementary material in `supplementary/` and the variable dictionary `variable_analysis.xlsx`.
-
-A researcher holding a PADRIS extract places it at `data/input_0_0_data.RDS`. The `data/`,
-`results/`, `outputs/` and `revision/` directories are not tracked here: they hold derived
-artefacts and are created by the scripts themselves.
-
-## Repository layout
+## Contents
 
 ```
 scripts/
-  0_filter_missing_variables.R             Missingness filter: 766 -> 623 columns
-  1_feature_selection.R                    Multi-signal selection -> 251 covariates
-  2_models.R                               Model training, tuning and leaderboard
-  2b_models_benchmark_exogenous.R          Exogenous-covariates-only benchmark
-  2c_models_benchmark_exogenous_resources.R  Exogenous covariates plus provider resources
-  3_shap_analysis.R                        SHAP values, figures, domain shares
-  4_descriptive_tables.R                   Table 1 and PCA composite indices
-  5_variable_documentation.R               Variable and domain documentation tables
-  6_model_comparison_tests.R               Full versus reduced feature set tests
+  0_filter_missing_variables.R               Missingness filter, 766 to 623 columns
+  1_feature_selection.R                      Covariate selection, 251 covariates
+  2_models.R                                 Training, tuning and leaderboard
+  2b_models_benchmark_exogenous.R            Models on need-side covariates only
+  2c_models_benchmark_exogenous_resources.R  The same, adding provider resources
+  3_shap_analysis.R                          SHAP values by covariate and domain
+  4_descriptive_tables.R                     Descriptive statistics
+  5_variable_documentation.R                 Tables by variable and domain
+  6_model_comparison_tests.R                 Full against selected set
 
-  revision/                                Additional and sensitivity analyses
-    domain_map.R                           Single source of the variable -> domain mapping
-    utils_eval.R, utils_folds.R            Shared evaluation and fold helpers
-    r01_sample_accounting.R                Sample accounting by year
-    r02_domain_recount.R                   Domain counts across pipeline stages
-    r03_fold_scheme.R                      Expanding-origin fold scheme
-    r04_stronger_baselines.R               OLS-AR, OLS-AR + core covariates, entity FE panel AR
-    r06_threshold_sensitivity.R            Selection-threshold sensitivity grid
-    r07_ridge_diagnostic.R                 Ridge penalty diagnostic
-    r10_benchmark_extract.R                Extracts the exogenous-only leaderboards
-    r11_figures.R                          Revision figures
-    r12_build_supplements.R                Builds the supplementary files
-    run_jobA.R                             Driver for r01 + r02 + r03
-    run_jobD.R                             Driver for r05 + r08 + r09
+  revision/
+    domain_map.R                             Variable to domain mapping
+    utils_eval.R, utils_folds.R              Metrics, bootstrap and temporal folds
+    r01_sample_accounting.R                  Teams and observations by year
+    r02_domain_recount.R                     Covariates per domain
+    r03_fold_scheme.R                        Fold scheme
+    r04_stronger_baselines.R                 Statistical comparators
+    r06_threshold_sensitivity.R              Selection thresholds
+    r07_ridge_diagnostic.R                   Ridge on the full set
+    r10_benchmark_extract.R                  Leaderboards of 2b and 2c
+    r11_figures.R                            Earlier version of Figures 1 and 6
+    r12_build_supplements.R                  Base workbooks of Supplemental Materials 1, 3 and 4
+    r14_descriptive_threshold_sensitivity.R  Cut-points of the descriptive strata
+    r15_persistence.R                        Persistence of team rates
+    r17_paired_uncertainty.R                 Paired bootstrap, level error, baseline checks
+    r18_nested_ablation.R                    Nested models that keep the lagged outcome
+    r18b_ablation_by_year.R                  The same, by validation year
+    r19_linear_tuning_check.R                Wider penalty grids for Ridge and Lasso
+    r20_shap_interactions.R                  SHAP interactions and grouped permutation
+    r21_coverage_missingness.R               Sources, coverage and missingness filter
+    r22_supplement_tables.R                  Workbooks and tables of the supplements
+    r23_figures.R                            Figures 1 to 6
+    run_jobA.R                               Runs r01, r02 and r03 in sequence
+    run_jobD.R                               Contains r05, r08 and r09
 
-supplementary/                             Supplemental Material 1-4
-variable_analysis.xlsx                     Variable metadata, descriptions and domains
-requirements.txt                           R package dependencies
+supplementary/                               Supplemental Materials 1 to 8
+variable_analysis.xlsx                       Variable descriptions, sources and domains
+requirements.txt                             R package versions
 ```
 
-Every script carries a header stating its purpose, inputs and outputs.
+`run_jobA.R` runs three short scripts one after another. `run_jobD.R` contains its analyses:
+population-weighted metrics (r05), practical value of the gain (r08) and SHAP shares with and without
+the lagged outcome (r09). The three need the same 107 MB results archive, so it is loaded once.
 
-Three of the revision analyses have no file of their own. `r05` (population-weighted
-metrics), `r08` (practical significance of the predictive gain) and `r09` (SHAP domain shares
-with and without the autoregressive term) all need the same 100 MB+ results archive in memory,
-so they run as three sections of `run_jobD.R` rather than as separate scripts. That is why the
-`rNN` numbering skips 05, 08 and 09.
+## Running the analysis
 
-The revision scripts write their derived artefacts to `revision/analysis/` (CSV and Markdown
-notes), `revision/tables/` (booktabs `.tex` fragments) and `revision/figures/` (PDF + PNG).
-`r12_build_supplements.R` writes the Supplemental Material workbooks to `supplementary/`,
-overwriting the copies tracked here.
+Run every script from the root of the repository. Model training takes hours.
 
-## Pipeline
+**Step 0** drops covariates missing in more than 50% of rows in every study year, or in more than 45%
+of rows in more than four of the six years. The rule removes 142 covariates. One more, the type of
+population served, is excluded manually. The rule looks at availability only, never at the outcome.
+Computed on 2018–2022 alone, it would remove none of the 251 covariates selected in step 1 (`r21`).
 
-The steps run in the order below. Steps 0–2 are computationally heavy; full model training takes
-hours.
+**Step 1** combines Boruta, Elastic Net at `lambda.1se` and grouped SHAP on two temporal folds, with
+2021 and 2022 as validation years. A covariate is kept if Boruta or Elastic Net selects it in at
+least 60% of the folds, or if it falls in the top 90% of cumulative SHAP. The result is 251
+covariates. Supplemental Material 3 shows the sets obtained with other thresholds.
 
-**Step 0 — `0_filter_missing_variables.R`.** Drops covariates missing in more than 50% of rows in
-every study year, or in more than 45% of rows in more than four of the six years. This removes
-143 variables. Input `data/input_0_0_data.RDS` (766 columns); output `data/0_1_filteredVars.RDS`
-(2,241 × 623) and `data/0_1_droppedVars.csv`.
+**Step 2** trains the seven algorithms and the naïve baseline. Run it once with
+`workspace_choice <- 1` (full set) and once with `workspace_choice <- 2` (selected set).
+`6_model_comparison_tests.R` needs both runs. Scripts `2b` and `2c` leave out the lagged outcome and
+the process covariates together, so their gap to the main models cannot be assigned to either one.
+The nested models in `r18` address that question.
 
-**Step 1 — `1_feature_selection.R`.** Multi-signal selection inside each training
-fold, combining Boruta (random forest wrapper against shadow features), Elastic Net at
-`lambda.1se`, and grouped SHAP from an XGBoost reference model. A covariate is retained if it is
-stable in at least 60% of folds under Boruta or Elastic Net, or if it falls in the top 90% of
-cumulative mean absolute SHAP. This yields **251 covariates** (141 stable under Boruta, 127 under
-Elastic Net). Artefacts go to `data/1_artefactos_feat_selection_*.rds` and
-`data/1_workspace_feat_selection_*.RData`. Sensitivity of this set to both thresholds is in
-Supplemental Material 3.
+**Step 3** computes the SHAP values. Scripts 3 and 5 read a file written by the other: run
+`3_shap_analysis.R` up to the export of `shap_mean_abs_values_with_variable_groups.xlsx`, then
+`5_variable_documentation.R`, then the rest of script 3.
 
-**Step 2 — `2_models.R`.** Trains Lasso, Ridge, decision tree, random forest, XGBoost, SVM-RBF and
-MARS, plus the naïve lag-1 baseline, on both the 251-covariate set and the full 623-column set.
-The switch at the top of the script, `workspace_choice`, takes the value 1 for the full set and 2
-for the selected set; the script is run once with each. Hyperparameters are tuned by grid search
-within the folds, minimising validation RMSE. Test metrics carry percentile bootstrap confidence
-intervals (B = 1,000). `6_model_comparison_tests.R` compares the two runs and therefore needs
-both to have been executed.
+**Additional analyses.** `r04` to `r23` read the stored results of the previous steps. None of them
+trains the published models again. `r18` and `r18b` fit the nested models, `r19` fits Ridge and Lasso
+on wider grids, and `r17` fits the baselines on other samples. Order: `run_jobA`, `r04`, `run_jobD`,
+then `r06` to `r21`, then `r22` and `r23`. `r14` needs the output of step 4. `r20` runs in two parts,
+and `r22` needs both:
 
-The two `2b`/`2c` benchmark scripts train the same suite on exogenous covariates only — patient case-mix
-and fixed structural endowments, excluding utilization, quality indicators and the autoregressive
-term — with and without provider resources. These isolate how much of the predictive signal
-depends on operational information. Because they exclude the autoregressive term by construction,
-neither reports the naïve lag-1 baseline.
+```
+Rscript scripts/revision/r20_shap_interactions.R interactions
+Rscript scripts/revision/r20_shap_interactions.R permutation
+```
 
-**Step 3 — `3_shap_analysis.R`.** Extracts SHAP values from the XGBoost fit on the 2023 test year,
-aggregates them by domain using the mapping in `revision/domain_map.R`, and produces the figures.
-
-Steps 3 and 5 feed each other and are not run strictly in sequence. `3_shap_analysis.R` writes
-`results/shap_mean_abs_values_with_variable_groups.xlsx`, which `5_variable_documentation.R`
-reads; `5_variable_documentation.R` in turn writes `results/variable_group_distribution.xlsx`,
-which the second half of `3_shap_analysis.R` reads. The order used was: the first blocks of step
-3 up to that export, then step 5, then the remainder of step 3. Both scripts state this in their
-headers.
-
-**Additional analyses — `scripts/revision/`.** Each `rNN_*.R` is a self-contained analysis and
-documents its inputs and outputs in its own header. They read stored artefacts rather than
-retraining: no model is refitted and Boruta is not re-run.
-
-**Artefact file names.** Steps 1 and 2 stamp the run date into the names of the objects they
-save (`1_artefactos_feat_selection_623Vars07-11-2025.rds`,
-`2_results_leaderboard_reduced_dataset_09-11-2025.RData`, and so on). The downstream scripts
-load the artefacts of the published run by those exact names, so a re-run under a different date
-produces files that the loading scripts will not find until the names are reconciled. The dates
-of the published run are 07-11-2025 for the selection artefacts, 09-11-2025 for the reduced-set
-leaderboard and 10-11-2025 for the full-set leaderboard.
+Steps 1 and 2 write the run date in the file names, and the later scripts load the published run by
+name: 07-11-2025 for the selection, 09-11-2025 for the selected-set models and 10-11-2025 for the
+full-set models. After a new run, update those names.
 
 ## Validation design
 
-Four-fold expanding-origin cross-validation. Each fold trains on all years up to *t*−1 and
-validates on *t*, with validation years 2019, 2020, 2021 and 2022. Final models are fit on
-2018–2022 and evaluated once on the held-out 2023 (374 observations). Temporal ordering is
-respected throughout, so no future information enters a training fold.
+Hyperparameters are tuned on four expanding-origin folds. Each one trains on all years up to *t*−1 and
+validates on year *t*, from 2019 to 2022. The tuned models are refitted on 2018–2022 and evaluated once
+on 2023 (374 teams).
 
-The lagged outcome `y_lag1` is constructed per team; the test year uses the lag from the last
-training year, which is what would be available in operational use.
+Covariate selection drew on the 2021 and 2022 validation years, so the tuning folds are not strictly
+prospective with respect to the selected set. The 2023 data entered neither step.
 
-One caveat shapes interpretation: apart from `y_lag1`, covariates are measured in the same year as
-the outcome. The models perform a contemporaneous decomposition rather than a forecast, and
-same-year covariates and outcomes may be jointly determined.
+The lagged outcome is the rate of the previous year under the same team code. It is missing for every
+team in 2018 and for later entrants in their first year, and it is imputed with the training median.
+The other covariates are measured in the same year as the outcome, so the models explain variation in
+that year and are not a forecast.
 
 ## Requirements
 
-The analysis ran on **R 4.4.3**. `requirements.txt` pins the exact version of every package used,
-rather than a lower bound, so the environment can be reproduced as it was. To install a pinned
-version:
+R 4.4.3. `requirements.txt` lists the package versions used. For example:
 
 ```r
 remotes::install_version("xgboost", "1.7.11.1")
 ```
 
-Two things are worth knowing before re-running anything. The boosters stored in the results
-archives were serialized with **xgboost 1.7.11.1** and cannot be read by xgboost 3.x, so scripts
-that reload a saved booster need 1.7.11.1 in a library pointed to by the environment variable
-`XGB_COMPAT_LIB`; training from scratch works with any 1.7 release. And seeds are set at several
-points rather than once globally (2025 in the main scripts, plus 42, 100, 123 and 2024 inside the
-selection routine), so reproducing a specific artefact means running its script from the top
-rather than re-executing a fragment.
+xgboost 3.x cannot read the boosters stored in the results archives. To run `3_shap_analysis.R`,
+`run_jobD.R`, `r18`, `r18b`, `r20` or `r23`, set the environment variable `XGB_COMPAT_LIB` to an R library that contains
+xgboost 1.7.11.1. Each script sets its own seeds, so run it from the top.
 
 ## Citation
 
-Gallego-Moll C. From patients to providers: explaining variation in avoidable hospitalizations
-with interpretable machine learning. *Socio-Economic Planning Sciences* (under review).
+Gallego-Moll C. From patients to providers: explaining variation in avoidable hospitalizations with
+interpretable machine learning. *Socio-Economic Planning Sciences* (under review).
 
 ## License
 
-Code is released under the MIT License (see `LICENSE`). The files in `supplementary/` accompany
+The code is released under the MIT License (see `LICENSE`). The files in `supplementary/` accompany
 the manuscript and are subject to the publisher's terms.

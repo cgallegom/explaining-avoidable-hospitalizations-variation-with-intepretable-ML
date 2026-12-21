@@ -1,7 +1,5 @@
-# r03_fold_scheme.R - explicit expanding-origin cross-validation scheme.
-# Reconstructs the exact folds used in 2_models.R and tabulates the training
-# window, validation year and observation count per fold.
-# Outputs: revision/analysis/fold_scheme.csv, revision/tables/tab_fold_scheme.tex
+# Training window, validation year and observations of each fold.
+# Output: revision/analysis/fold_scheme.csv, revision/tables/tab_fold_scheme.tex
 
 suppressPackageStartupMessages({
   library(dplyr); library(readr); library(purrr)
@@ -52,4 +50,3 @@ tab <- scheme |>
 write_booktabs(tab, "revision/tables/tab_fold_scheme.tex",
                caption = "Expanding-origin temporal cross-validation scheme: training window, validation year, and observations per fold. The final row shows the held-out test evaluation",
                label = "tab:fold_scheme", digits = 0)
-cat("== r03 DONE ==\n")

@@ -1,9 +1,5 @@
-# r10_benchmark_extract.R - incremental value of supply-side covariates.
-# Extracts the leaderboards of the already-trained benchmarks fitted on exogenous
-# covariates only (no y_lag1, no quality or utilization covariates) and of the
-# variant that adds provider resources. Each archive is loaded into an isolated
-# environment and only the performance tables are kept.
-# Outputs: revision/analysis/benchmark_leaderboards.csv
+# Leaderboards of the models trained in 2b and 2c.
+# Output: revision/analysis/benchmark_leaderboards.csv
 
 suppressPackageStartupMessages({ library(dplyr); library(purrr); library(readr) })
 
@@ -31,4 +27,3 @@ print(perf |> filter(metric == "rmse") |> arrange(benchmark, estimate), n = 40)
 
 dir.create("revision/analysis", showWarnings = FALSE, recursive = TRUE)
 write_csv(perf, "revision/analysis/benchmark_leaderboards.csv")
-cat("== r10 DONE ==\n")

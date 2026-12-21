@@ -1,24 +1,17 @@
-# r12_build_supplements.R - builds the supplementary material files.
-#
-#   SM1  variable -> description, domain, and status at each pipeline stage,
-#        including the list of variables removed by the missingness filter.
-#   SM3  full sensitivity grid for the selection thresholds.
-#   SM4  correlation structure of the top predictors.
-#
-# Reads stored artefacts only: no model is retrained and Boruta is not re-executed.
-# Outputs: the Supplemental Material workbooks and the SM4 correlation figure.
+# Base workbooks of Supplemental Materials 1, 3 and 4. r22 completes them.
+# Output: revision/supplements/
 
 suppressPackageStartupMessages({
   library(dplyr); library(tidyr); library(readr); library(tibble)
 })
 source("scripts/revision/domain_map.R")
 
-OUT <- "supplementary"
+OUT <- "revision/supplements"
 dir.create(OUT, showWarnings = FALSE, recursive = TRUE)
 
 id_cols <- c("acsc_100mil_hab", "eap_anonym_cod", "year")
 
-# ---------------------------------------------------------------- SM1 ------
+# SM1
 raw     <- readRDS("data/input_0_0_data.RDS")
 filt    <- readRDS("data/0_1_filteredVars.RDS")
 art     <- readRDS("data/1_artefactos_feat_selection_623Vars07-11-2025.rds")
@@ -45,9 +38,6 @@ sm1 <- map_domains(names(raw), dm) |>
   ) |>
   transmute(
     variable,
-    # centraletes_centlf02/02a/02b no figuran en variable_analysis.xlsx; el dominio lo
-    # fija el override de domain_map.R y aquí se etiquetan sin inventar el contenido
-    # del indicador.
     english_description = if_else(
       variable %in% CENTRALETES_SERVICE_UTIL,
       "Telephone switchboard indicator (not documented in the variable dictionary)",
@@ -62,7 +52,7 @@ sm1 <- map_domains(names(raw), dm) |>
   ) |>
   arrange(desc(selected_in_251), domain, variable)
 
-# Hard checks against the figures reported in the paper
+# Counts reported in the paper
 stopifnot(sum(sm1$dropped_missingness) == 143)
 stopifnot(sum(sm1$retained_in_final_623) == ncol(filt))
 stopifnot(sum(sm1$selected_in_251) == length(intersect(sel_all, names(raw))))
@@ -93,7 +83,7 @@ writexl::write_xlsx(
   file.path(OUT, "Supp_Mat_1_variables.xlsx")
 )
 
-# ---------------------------------------------------------------- SM3 ------
+# SM3
 sens <- read_csv("revision/analysis/threshold_sensitivity.csv", show_col_types = FALSE) |>
   transmute(
     stability_threshold      = stability,
@@ -124,7 +114,7 @@ writexl::write_xlsx(
 )
 cat("   SM3: ", nrow(sens), " combinaciones de umbrales\n", sep = "")
 
-# ---------------------------------------------------------------- SM4 ------
+# SM4
 cormat <- read_csv("revision/analysis/top10_shap_correlations.csv", show_col_types = FALSE) |>
   rename(variable = 1)
 
@@ -141,10 +131,7 @@ cor_dom <- map_domains(cormat$variable, dm) |>
                                           english_description),
             domain = coalesce(domain, "Unclassified"))
 
-# GP versus nurse accessibility, reported separately in SM4.
-# These two covariates are not part of the top-predictor block, so their correlation
-# is computed here on the final analysis dataset.
-#
+# GP and nurse accessibility are not among the top predictors
 acc_vars <- c(GP = "tipprof1_acc5d", Nurse = "tipprof4_acc5d")
 stopifnot(all(acc_vars %in% names(filt)))
 acc_rho <- function(df) {
@@ -185,7 +172,6 @@ writexl::write_xlsx(
 cat("   SM4: matriz ", nrow(cormat), "x", ncol(cormat) - 1,
     " | max |rho| fuera de la diagonal = ", max(abs(cor_long$spearman_rho)), "\n", sep = "")
 
-# Heatmap del bloque de correlacion para el PDF de SM4 (mismo estilo que r11_figures.R)
 suppressPackageStartupMessages({ library(ggplot2); library(forcats) })
 
 lab <- setNames(cor_dom$english_description, cor_dom$variable)
@@ -225,5 +211,3 @@ ggsave("revision/figures/fig_sm4_top_predictor_correlations.pdf", p_cor,
 ggsave("revision/figures/fig_sm4_top_predictor_correlations.png", p_cor,
        width = 8.5, height = 8, dpi = 300, bg = "white")
 cat("   SM4: figura fig_sm4_top_predictor_correlations.(pdf|png)\n")
-
-cat("== r12 DONE ==\n")

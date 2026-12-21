@@ -1,8 +1,4 @@
-# r11_figures.R - figures for the revised manuscript.
-# Fig 1: SHAP domain shares including versus excluding the autoregressive term.
-# Fig 2: 2023 test leaderboard, conventional baselines against machine learning,
-#        with bootstrap confidence intervals.
-# Dual PDF + PNG output in revision/figures/.
+# Earlier version of Figures 1 and 6. The published ones come from r23_figures.R.
 
 suppressPackageStartupMessages({
   library(tidyverse); library(scales); library(readxl)
@@ -33,7 +29,7 @@ save_fig <- function(plot, filename, width = 7, height = 5, dpi = 300,
   message("Saved: ", filename, ".pdf + .png")
 }
 
-# ---- Fig 1: dominio ± y_lag1 ----
+# Domain shares
 ds <- read_csv("revision/analysis/domain_shares_lag.csv", show_col_types = FALSE) |>
   mutate(
     domain = recode(domain,
@@ -46,7 +42,7 @@ ds <- read_csv("revision/analysis/domain_shares_lag.csv", show_col_types = FALSE
 
 dom_order <- ds |> filter(str_detect(version, "Excluding")) |>
   arrange(share) |> pull(domain)
-dom_order <- c(setdiff(unique(ds$domain), c(dom_order)), dom_order)  # lag primero (abajo del orden)
+dom_order <- c(setdiff(unique(ds$domain), c(dom_order)), dom_order)
 
 p1 <- ggplot(ds, aes(x = share,
                      y = factor(domain, levels = dom_order),
@@ -67,7 +63,7 @@ p1 <- ggplot(ds, aes(x = share,
   )
 save_fig(p1, "fig_domain_shares_lag", width = 8, height = 5)
 
-# ---- Fig 2: leaderboard con baselines ----
+# Leaderboard
 ml <- read_excel("results/leaderboard_reduced_dataset.xlsx") |>
   filter(metric == "rmse") |>
   select(model, estimate, ci_low, ci_high) |>
@@ -106,5 +102,3 @@ p2 <- ggplot(lb, aes(x = estimate, y = model, color = class)) +
     caption = "All models share the identical temporal protocol (train 2018–2022, test 2023). Dashed line: naïve lag-1 persistence.\nRidge full-feature specification omitted (see Supplementary diagnostic)."
   )
 save_fig(p2, "fig_leaderboard_baselines", width = 8, height = 5.5)
-
-cat("== r11 DONE ==\n")

@@ -1,10 +1,6 @@
-# r07_ridge_diagnostic.R - diagnostic of the Ridge fit on the full feature set.
-# Loads the full-feature results archive and inspects the selected penalty against
-# the tuning grid, the scale of the predictions, and the decomposition of the error.
-# Memory-heavy: the full-feature archive is loaded whole, so this script is meant to
-# run on its own rather than alongside other large R jobs.
-# Outputs: revision/analysis/ridge_diagnostic.md,
-#          revision/analysis/ridge_diagnostic_data.csv
+# Selected penalty and error decomposition of Ridge on the full feature set.
+# Loads a 240 MB archive, so run it on its own. r19 repeats the tuning on a wider grid.
+# Output: revision/analysis/ridge_diagnostic.md, revision/analysis/ridge_diagnostic_data.csv
 
 suppressPackageStartupMessages({
   library(tidyverse); library(workflows); library(recipes); library(parsnip); library(glmnet)
@@ -25,7 +21,7 @@ cut_idx <- floor(length(years) * 0.90)
 test_df  <- data |> filter(year %in% years[(cut_idx + 1):length(years)])
 train_df <- data |> filter(year %in% years[seq_len(cut_idx)])
 
-# ---- 1) Hiperparámetro seleccionado vs grid ----
+# Selected penalty
 cat("\nbest_params Ridge:\n"); print(out_ridge$best_params)
 cv_res <- tryCatch(tune::collect_metrics(out_ridge$resamples), error = function(e) NULL)
 if (!is.null(cv_res)) {
@@ -36,14 +32,13 @@ if (!is.null(cv_res)) {
       out_ridge$best_params$penalty %in% range(rr$penalty), "\n")
 }
 
-# ---- 2) Escala de las predicciones en test ----
+# Predictions on the test year
 p <- predict(out_ridge$final_fit, test_df)$.pred
 tr <- test_df$acsc_100mil_hab
 cat("\nDistribución truth: "); print(summary(tr))
 cat("Distribución pred Ridge full: "); print(summary(p))
 cat("N |pred| > 3x max(truth):", sum(abs(p) > 3 * max(tr)), "de", length(p), "\n")
 
-# top outliers de error
 err <- tibble(eap = test_df$eap_anonym_cod, truth = tr, pred = p,
               abs_err = abs(tr - p)) |> arrange(desc(abs_err))
 cat("\nTop-10 errores absolutos:\n"); print(head(err, 10))
@@ -52,7 +47,7 @@ rmse_trim <- sqrt(mean((err$truth[-(1:10)] - err$pred[-(1:10)])^2))
 cat("\nRMSE completo:", round(rmse_all, 1),
     "| RMSE sin top-10 outliers:", round(rmse_trim, 1), "\n")
 
-# ---- 3) Comparación con Lasso full (mismo preprocesado, penalización L1) ----
+# Lasso on the same data
 p_lasso <- predict(out_lasso$final_fit, test_df)$.pred
 cat("\nRMSE Lasso full:", round(sqrt(mean((tr - p_lasso)^2)), 1), "\n")
 
@@ -60,7 +55,7 @@ dir.create("revision/analysis", showWarnings = FALSE, recursive = TRUE)
 write_csv(err, "revision/analysis/ridge_diagnostic_data.csv")
 
 notes <- c(
-  "# r07 — Diagnóstico Ridge full-feature", "",
+  "# r07 - Diagnóstico Ridge full-feature", "",
   sprintf("- Lambda seleccionado: %s (¿borde del grid?: ver log).",
           paste(round(out_ridge$best_params$penalty, 6), collapse = ", ")),
   sprintf("- RMSE test completo: %.1f | sin top-10 outliers: %.1f", rmse_all, rmse_trim),
@@ -74,4 +69,3 @@ notes <- c(
   "Ver log del script para el grid completo de CV."
 )
 writeLines(notes, "revision/analysis/ridge_diagnostic.md")
-cat("== r07 DONE ==\n")

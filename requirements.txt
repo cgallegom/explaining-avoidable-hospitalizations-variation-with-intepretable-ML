@@ -1,5 +1,4 @@
-# R package versions used for the published analysis (R 4.4.3).
-# Pinned rather than lower-bounded so the environment can be reproduced exactly.
+# Package versions used in the analysis (R 4.4.3)
 
 beepr          2.0
 doParallel     1.0.17
@@ -20,21 +19,8 @@ writexl        1.5.2
 xgboost        1.7.11.1
 yardstick      1.3.2
 
-# Install with the exact versions:
-#   install.packages('remotes')
-#   remotes::install_version('xgboost', '1.7.11.1')   # and so on for each package
+# Any recent version: readxl, scales, patchwork, corrplot, ggcorrplot, Boruta,
+# shapviz, fixest, janitor, lubridate
 #
-# Or, from a machine that already has the environment:
-#   renv::init(); renv::snapshot()
-
-# The scripts also call ggplot2, tibble, tidyr, readr, stringr, forcats, recipes,
-# parsnip, workflows and tune directly. These are not pinned separately because they
-# ship with the tidyverse 2.0.0 and tidymodels 1.3.0 versions listed above.
-#
-# Also required, at any recent version: readxl, scales, patchwork, corrplot,
-# ggcorrplot, Boruta, shapviz, fixest, janitor, lubridate.
-#
-# xgboost note: the fitted boosters stored in the results archives were serialized
-# with 1.7.11.1 and cannot be read by xgboost 3.x. Scripts that reload a saved
-# booster (scripts/revision/run_jobD.R) need 1.7.11.1 in a library pointed to by
-# the environment variable XGB_COMPAT_LIB. Training from scratch works with 1.7+.
+# xgboost 3.x cannot read the stored boosters. 3_shap_analysis, run_jobD, r18, r18b,
+# r20 and r23 look for version 1.7.11.1 in the library given by XGB_COMPAT_LIB.

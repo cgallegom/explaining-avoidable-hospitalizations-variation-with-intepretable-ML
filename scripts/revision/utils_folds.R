@@ -1,13 +1,10 @@
-# utils_folds.R — Réplica exacta del esquema temporal de scripts/2_models.R.
-# Los análisis de revision/ que necesitan folds parten de estas funciones, de modo que
-# los resultados son comparables con el leaderboard publicado (semilla global: 2025).
+# Lagged outcome, train/test split and expanding-origin folds, as in 2_models.R.
 
 suppressPackageStartupMessages({
   library(dplyr)
   library(rsample)
 })
 
-# y_lag1 por entidad, calculado ANTES del split temporal
 add_lag <- function(data) {
   data |>
     arrange(eap_anonym_cod, year) |>
@@ -16,7 +13,6 @@ add_lag <- function(data) {
     ungroup()
 }
 
-# Partición temporal 90/10 por años completos
 temporal_split <- function(data) {
   years   <- sort(unique(data$year))
   cut_idx <- floor(length(years) * 0.90)
@@ -28,8 +24,6 @@ temporal_split <- function(data) {
   )
 }
 
-# CV expanding-origin: K = min(5, n_años_train - 1); validación en los últimos K años
-# posteriores al mínimo; ventana de análisis = todo hasta y-1
 make_cv_folds <- function(train_df) {
   train_years_avail <- sort(unique(train_df$year))
   K <- min(5, length(train_years_avail) - 1)

@@ -3,7 +3,7 @@
 data/
 results/
 outputs/
-revision/
+/revision/
 
 # R session and IDE files
 .Rproj.user/
@@ -18,8 +18,7 @@ renv/library/
 renv/local/
 renv/staging/
 
-# Local editor/assistant configuration
-.claude/
+# Local configuration
 .vscode/
 
 # Office and OS scratch files
