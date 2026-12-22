@@ -163,7 +163,7 @@ tex <- c(
   " partitions the 379 period-averaged team profiles into three strata. \\emph{Retained} counts the",
   " gradients significant under the published rule (Kruskal--Wallis, $p<0.05$) that remain significant;",
   " \\emph{gained} counts variables that are not significant under the published rule but become so.",
-  " Because the published rule splits the sample unevenly, it is the least powerful of the three.}",
+  " Because the published rule splits the sample unevenly, it has less power than the tertile rule.}",
   "\\label{tab:descriptive_threshold_sensitivity}", "\\begin{tabular}{lcccc}", "\\toprule",
   "\\textbf{Rule} & \\textbf{Cut-points} & \\textbf{Group sizes} & \\textbf{Significant gradients} & \\textbf{Retained / gained} \\\\",
   "\\midrule"
